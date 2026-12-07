@@ -1,5 +1,5 @@
 import sqlite3
-from os import path, makedirs, environ
+from os import path, makedirs, environ, replace, remove
 import requests
 import logging
 from array import array
@@ -41,13 +41,20 @@ class Embedding:
 
         """
         r = requests.get(url, stream=True, verify=False)
+        r.raise_for_status()
         if path.dirname(local_filename) and not path.isdir(path.dirname(local_filename)):
-            raise Exception(local_filename)
             makedirs(path.dirname(local_filename))
-        with open(local_filename, 'wb') as f:
-            for chunk in r.iter_content(chunk_size=1024):
-                if chunk:
-                    f.write(chunk)
+        # write to a temporary file first so a failed download never leaves a partial file in the cache
+        tmp_filename = local_filename + '.part'
+        try:
+            with open(tmp_filename, 'wb') as f:
+                for chunk in r.iter_content(chunk_size=1024):
+                    if chunk:
+                        f.write(chunk)
+            replace(tmp_filename, local_filename)
+        finally:
+            if path.exists(tmp_filename):
+                remove(tmp_filename)
         return local_filename
 
     @staticmethod
